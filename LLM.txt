@@ -14,7 +14,7 @@ VibeAI 是一个极简的、面向浏览器的多供应商 AI SDK 与 UI 管理�
 
 ### 1. 引入与初始化
 ```javascript
-import { vibeAI } from './vibe-ai.js';
+import { vibeAI } from './vibe-ai.js'; // !!! 除非该项目有多个文件，否则建议使用 CDN：https://unpkg.com/vibe-ai-c@2.1.0/vibe-ai.js
 
 // 初始化并绑定 UI 元素
 vibeAI.init({
