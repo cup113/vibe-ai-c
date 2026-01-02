@@ -1,0 +1,71 @@
+# VibeAI
+
+VibeAI 是一个极简的、面向浏览器的多供应商 AI SDK 与 UI 管理工具。它允许开发者通过几行代码集成 OpenAI 兼容的 API，并提供内置的供应商管理、模型资产池选择以及自动连通性校验功能。
+
+## 核心特性
+
+- **多供应商管理**：支持 OpenAI, DeepSeek, Gemini, Qwen 等所有兼容 OpenAI 协议的供应商。
+- **模型资产池 (Model Assets)**：用户可从数百个模型中多选常用模型，构建专属资产池。
+- **自动校验**：后台静默进行连通性检查（✅/❌ 状态实时反馈）。
+- **零依赖 ESM**：纯 JavaScript 实现，无任何外部库依赖。
+- **持久化**：所有配置自动存储于浏览器的 `localStorage` 中。
+
+## 快速开始
+
+### 1. 引入与初始化
+```javascript
+import { vibeAI } from './vibe-ai.js';
+
+// 初始化并绑定 UI 元素
+vibeAI.init({
+  setupBtnId: 'settings-btn',   // 点击此按钮打开管理弹窗
+  modelSelectId: 'model-select' // 自动填充选中的模型资产池
+});
+```
+
+### 2. 发起对话请求
+```javascript
+// 支持流式传输 (Streaming)
+const stream = await vibeAI.chat({
+  messages: [{ role: 'user', content: 'Hello!' }],
+  stream: true
+});
+
+for await (const chunk of stream) {
+  console.log(chunk); // 逐字输出
+}
+
+// 也支持普通请求
+const response = await vibeAI.chat({
+  messages: [{ role: 'user', content: 'Hello!' }]
+});
+console.log(response.choices[0].message.content);
+```
+
+## API 参考
+
+### `vibeAI.init(config)`
+- `setupBtnId`: (可选) 触发设置界面的 DOM ID。
+- `modelSelectId`: (可选) 用于切换当前激活模型的 `<select>` 元素 ID。
+
+### `vibeAI.chat(payload)`
+- `payload`: 符合 OpenAI Chat Completion 格式的对象。
+- `payload.stream`: 布尔值，为 true 时返回 `AsyncGenerator`。
+- **注意**：如果未配置 API Key，调用时会自动弹出设置窗口。
+
+### `vibeAI.openSettings()`
+- 手动打开供应商管理界面。
+
+## 配置规范
+
+- **Base URL**: 通常需要包含版本号，例如 `https://api.deepseek.com/v1`。
+- **Presets**: 提供了常用的 Base URL 快速填充（Badges）。
+- **连通性标识**:
+  - `⏳`: 正在测试连通性
+  - `✅`: 校验通过
+  - `❌`: 请求失败或 Key 无效
+
+## 开发建议
+
+- 建议在 HTML 中预留一个空的 `<select id="model-select"></select>` 以获得最佳体验。
+- 所有的配置都通过 `vibe_ai_v2_config` 键名存储在 `localStorage` 中。

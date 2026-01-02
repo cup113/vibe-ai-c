@@ -1,0 +1,38 @@
+<head>
+<meta charset="UTF-8" />
+</head>
+
+<body>
+
+<script type="module">
+  import { vibeAI } from './vibe-ai.js';
+
+  // 初始化：绑定设置按钮和模型下拉框
+  vibeAI.init({
+    setupBtnId: 'settings-btn',
+    modelSelectId: 'my-model-selector'
+  });
+
+  document.getElementById('send-btn').onclick = async () => {
+    try {
+      // 这里的 chat 会自动使用 my-model-selector 选中的模型和对应的 Profile
+      const stream = await vibeAI.chat({
+        messages: [{ role: 'user', content: '你好' }],
+        stream: true
+      });
+
+      for await (const chunk of stream) {
+        document.getElementById('output').innerText += chunk;
+      }
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+</script>
+
+<button id="settings-btn">配置 AI 供应商</button>
+<select id="my-model-selector"></select> <!-- 自动同步选中的模型池 -->
+<button id="send-btn">发送</button>
+<div id="output"></div>
+
+</body>
