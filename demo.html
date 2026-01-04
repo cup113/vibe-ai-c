@@ -1,38 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-</head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeAI v3.0 体验版</title>
+    <style>
+        :root { --primary: #007AFF; --bg: #f5f5f7; }
+        body { font-family: system-ui, sans-serif; background: var(--bg); margin: 0; display: flex; flex-direction: column; height: 100vh; color: #333; }
+        
+        /* 顶部导航 */
+        header { background: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 10px rgba(0,0,0,0.05); }
+        .logo { font-weight: 800; font-size: 20px; color: var(--primary); }
+        
+        /* 主界面 */
+        main { flex: 1; display: flex; gap: 20px; padding: 20px; overflow: hidden; }
+        .chat-column { flex: 1; background: white; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 4px 20px rgba(0,0,0,0.08); overflow: hidden; }
+        
+        /* 聊天头部 */
+        .chat-header { padding: 15px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; gap: 10px; }
+        .select-wrapper { display: flex; align-items: center; gap: 10px; }
+        select { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #ddd; outline: none; }
+        
+        /* 消息区域 */
+        .messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #fafafa; }
+        .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; }
+        .msg.user { align-self: flex-end; background: var(--primary); color: white; }
+        .msg.ai { align-self: flex-start; background: #e9e9eb; color: #333; }
+        .img-preview { max-width: 100px; border-radius: 8px; margin-top: 5px; display: block; }
+        
+        /* 输入区域 */
+        .input-area { padding: 15px; border-top: 1px solid #eee; display: flex; flex-direction: column; gap: 10px; }
+        .input-row { display: flex; gap: 10px; }
+        textarea { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: 10px; resize: none; height: 40px; outline: none; }
+        .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        .btn-send { background: var(--primary); color: white; }
+        .btn-send:disabled { background: #ccc; }
+        .btn-file { background: #eee; color: #333; position: relative; overflow: hidden; font-size: 12px; }
+        input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; }
 
+        .btn-setup { background: #333; color: white; }
+    </style>
+</head>
 <body>
 
+<header>
+    <div class="logo">VibeAI <span style="font-weight: 300; font-size: 14px;">v3.0</span></div>
+    <button id="setup-btn" class="btn btn-setup">模型配置</button>
+</header>
+
+<main>
+    <!-- 左屏 -->
+    <section class="chat-column">
+        <div class="chat-header">
+            <div class="select-wrapper">
+                <strong>左屏实例:</strong>
+                <select id="select-left"></select>
+            </div>
+        </div>
+        <div class="messages" id="msgs-left">
+            <div class="msg ai">你好！我是左屏 AI。请在上方选择模型。</div>
+        </div>
+        <div class="input-area">
+            <div id="preview-left"></div>
+            <div class="input-row">
+                <button class="btn btn-file">
+                    📎 图片
+                    <input type="file" accept="image/*" onchange="handleFile(this, 'left')">
+                </button>
+                <textarea id="input-left" placeholder="输入对话..."></textarea>
+                <button class="btn btn-send" onclick="sendChat('left')">发送</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 右屏 -->
+    <section class="chat-column">
+        <div class="chat-header">
+            <div class="select-wrapper">
+                <strong>右屏实例:</strong>
+                <select id="select-right"></select>
+            </div>
+        </div>
+        <div class="messages" id="msgs-right">
+            <div class="msg ai">你好！我是右屏 AI。我可以独立选择另一个模型对比。</div>
+        </div>
+        <div class="input-area">
+            <div id="preview-right"></div>
+            <div class="input-row">
+                <button class="btn btn-file">
+                    📎 图片
+                    <input type="file" accept="image/*" onchange="handleFile(this, 'right')">
+                </button>
+                <textarea id="input-right" placeholder="输入对话..."></textarea>
+                <button class="btn btn-send" onclick="sendChat('right')">发送</button>
+            </div>
+        </div>
+    </section>
+</main>
+
 <script type="module">
-  import { vibeAI } from './vibe-ai.js';
+    import { vibeAI } from './vibe-ai.js';
 
-  // 初始化：绑定设置按钮和模型下拉框
-  vibeAI.init({
-    setupBtnId: 'settings-btn',
-    modelSelectId: 'my-model-selector'
-  });
+    // 1. 初始化
+    vibeAI.init({ setupBtnId: 'setup-btn' });
 
-  document.getElementById('send-btn').onclick = async () => {
-    try {
-      // 这里的 chat 会自动使用 my-model-selector 选中的模型和对应的 Profile
-      const stream = await vibeAI.chat({
-        messages: [{ role: 'user', content: '你好' }],
-        stream: true
-      });
+    // 2. 绑定多个模型选择器（实现双屏独立选择）
+    vibeAI.bindModelSelect('select-left');
+    vibeAI.bindModelSelect('select-right');
 
-      for await (const chunk of stream) {
-        document.getElementById('output').innerText += chunk;
-      }
-    } catch (e) {
-      alert(e.message);
-    }
-  };
+    // 存储当前选中的图片
+    const pendingFiles = { left: null, right: null };
+
+    // 处理图片预览
+    window.handleFile = async (input, side) => {
+        const file = input.files[0];
+        if (!file) return;
+        
+        pendingFiles[side] = await vibeAI.fileToDataURL(file);
+        const preview = document.getElementById(`preview-${side}`);
+        preview.innerHTML = `<img src="${pendingFiles[side]}" class="img-preview">`;
+    };
+
+    // 发送对话
+    window.sendChat = async (side) => {
+        const inputEl = document.getElementById(`input-${side}`);
+        const msgsEl = document.getElementById(`msgs-left`); // 注意：如果是 demo 请对应 side
+        const targetMsgsEl = document.getElementById(`msgs-${side}`);
+        const text = inputEl.value.trim();
+        
+        if (!text && !pendingFiles[side]) return;
+
+        // 构建消息内容
+        let content = text;
+        if (pendingFiles[side]) {
+            content = [
+                { type: "text", text: text || "这张图里有什么？" },
+                { type: "image_url", image_url: { url: pendingFiles[side] } }
+            ];
+        }
+
+        // UI: 用户消息
+        const userMsgDiv = document.createElement('div');
+        userMsgDiv.className = 'msg user';
+        userMsgDiv.innerText = text || "[图片]";
+        targetMsgsEl.appendChild(userMsgDiv);
+        
+        // UI: AI 消息容器
+        const aiMsgDiv = document.createElement('div');
+        aiMsgDiv.className = 'msg ai';
+        aiMsgDiv.innerText = '...';
+        targetMsgsEl.appendChild(aiMsgDiv);
+        targetMsgsEl.scrollTop = targetMsgsEl.scrollHeight;
+
+        try {
+            const stream = await vibeAI.chat({
+                instanceId: `select-${side}`, // 动态对应绑定的 select ID
+                messages: [{ role: 'user', content: content }],
+                stream: true
+            });
+
+            aiMsgDiv.innerText = '';
+            for await (const chunk of stream) {
+                aiMsgDiv.innerText += chunk;
+                targetMsgsEl.scrollTop = targetMsgsEl.scrollHeight;
+            }
+        } catch (err) {
+            aiMsgDiv.style.color = 'red';
+            aiMsgDiv.innerText = '错误: ' + err.message;
+        }
+
+        // 清理
+        inputEl.value = '';
+        pendingFiles[side] = null;
+        document.getElementById(`preview-${side}`).innerHTML = '';
+    };
 </script>
 
-<button id="settings-btn">配置 AI 供应商</button>
-<select id="my-model-selector"></select> <!-- 自动同步选中的模型池 -->
-<button id="send-btn">发送</button>
-<div id="output"></div>
-
 </body>
+</html>

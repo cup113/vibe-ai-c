@@ -22,7 +22,9 @@
   "dependencies": {},
   "devDependencies": {},
   "files": [
+    "demo.html",
     "vibe-ai.js",
+    "vibe-ai.min.js",
     "llm.txt",
     "README.md"
   ]
