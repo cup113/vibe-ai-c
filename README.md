@@ -1,73 +1,175 @@
-# VibeAI (v3.3)
+# # VibeAI v4.0 - Orchestrator SDK
 
-VibeAI 是一个极简、高性能、面向浏览器的多供应商 AI SDK 与 UI 管理工具。它旨在通过 **CDN 零配置集成**，为任何网页快速提供 OpenAI 兼容的 AI 能力。
+VibeAI is a zero-dependency, browser-based AI management SDK. It handles multiple LLM providers (OpenAI, DeepSeek, Gemini, etc.), secure API key storage (AES-GCM), and complex task orchestration like concurrent batch processing.
 
-## 核心特性
+### 📦 Installation (Recommended)
 
-- **CDN 优先**：无需 npm 或复杂的构建工具，直接通过原生 ESM 导入。
-- **零依赖 (Zero-dependency)**：纯 JavaScript 实现，体积精简，不污染全局环境。
-- **安全性 (Web Crypto)**：支持 AES-GCM 硬件级加密存储 API Key。
-- **多实例绑定**：支持一个页面内多个对话框绑定不同供应商/模型。
-- **智能 UI 交互**：内置模型搜索、自动 `/v1` 路径补全、批量资产选择，且渲染过程不丢失输入焦点。
+For the most stable and optimized experience, always import from **unpkg**:
 
-## 快速集成 (Quick Start)
-
-由于 VibeAI 采用标准的 ESM 架构，你只需在 HTML 中使用 `<script type="module">` 即可直接从 CDN 引入：
-
-### 1. 引入并初始化
-```html
-<script type="module">
-  // 推荐从 unpkg 引入最新生产版本
-  import { vibeAI } from 'https://unpkg.com/vibe-ai-c@3.3.2/vibe-ai.min.js';
-
-  // 初始化并绑定管理按钮
-  await vibeAI.init({
-    setupBtnId: 'settings-btn' 
-  });
-
-  // 绑定你的模型选择下拉框
-  vibeAI.bindModelSelect('my-selector');
-</script>
-
-<button id="settings-btn">设置 AI 供应商</button>
-<select id="my-selector"></select>
+```javascript
+import { vibeAI } from 'https://unpkg.com/vibe-ai-c@4.0.0';
 ```
 
-### 2. 调用对话
+---
+
+## 🏗 Core Architecture
+
+VibeAI v4.0 follows a three-tier hierarchy:
+
+1. **`vibeAI` (The Manager)**: Handles global configuration, UI modal rendering, encryption, and provider persistence.
+2. **`VibeInstance` (The Context)**: A bound interface to a specific UI element (e.g., a dropdown selector). It manages its own `AbortController` and state.
+3. **`VibeBatch` (The Orchestrator)**: Handles high-concurrency tasks, retries, and progress tracking.
+
+---
+
+## 🛠 Quick Start
+
+### 1. Initialization and UI Binding
+
+Bind the SDK to your UI elements. VibeAI will automatically populate selects and handle focus-safe updates.
+
+```html
+<!-- HTML -->
+<button id="settings-btn">Open AI Settings</button>
+<select id="chat-model-selector"></select>
+
+<script type="module">
+    import { vibeAI } from 'https://unpkg.com/vibe-ai-c@4.0.0';
+
+    await vibeAI.init({ setupBtnId: 'settings-btn' });
+    // Bind a selector to manage model choices
+    vibeAI.bindModelSelect('chat-model-selector');
+</script>
+```
+
+### 2. Single Chat (Simple vs Stream)
+
+Use an **Instance** to perform chat operations.
+
 ```javascript
-const stream = await vibeAI.chat({
-  instanceId: 'my-selector', // 对应绑定的 select id
-  messages: [{ role: 'user', content: '你好！' }],
-  stream: true
-});
+const instance = vibeAI.getInstance('chat-model-selector');
+
+// A. Simple Ask (Returns string)
+const response = await instance.ask("What is the capital of France?");
+console.log(response);
+
+// B. Streaming Chat
+const stream = await instance.chat({ 
+    messages: [{ role: 'user', content: 'Write a poem.' }] 
+}, { stream: true });
 
 for await (const chunk of stream) {
-  console.log(chunk); // 实时流式输出
+    process.stdout.write(chunk); // UI: update your text container here
 }
 ```
 
-## API 参考
+### 3. Concurrent Batch Processing (Orchestrator)
 
-### `vibeAI.init({ setupBtnId })`
-- **setupBtnId**: (可选) 字符串 ID。绑定后，点击该元素将自动弹出供应商配置界面。
-- **功能**: 执行存储迁移 (v2 -> v3) 并挂载全局样式。
+Process hundreds of tasks with built-in concurrency limits and retries.
 
-### `vibeAI.bindModelSelect(id)`
-- **id**: HTML `<select>` 元素的 ID。
-- **功能**: 自动填充已勾选的模型资产池。当用户在设置中更改模型或供应商时，该下拉框会自动同步更新，并记忆用户的最后一次选择。
+```javascript
+const batch = vibeAI.createBatch('chat-model-selector', {
+    concurrency: 5, // Process 5 tasks at a time
+    retry: 2        // Retry failed tasks twice
+});
 
-### `vibeAI.chat(payload)`
-- **payload.instanceId**: (必填) 绑定的 Select ID，SDK 据此识别供应商配置。
-- **payload.stream**: 布尔值。为 `true` 时返回 `AsyncGenerator`。
-- **payload.messages**: 标准 OpenAI 消息数组。
+const tasks = ["Summarize A", "Summarize B", "Summarize C"];
+tasks.forEach(t => batch.add(t));
 
-## 进阶与部署
+const results = await batch.run((done, total, last) => {
+    console.log(`Progress: ${done}/${total} | Success: ${last.success}`);
+});
+```
 
-- **生产环境建议**：始终在 CDN URL 中锁定版本号（如 `@3.3.2`）以确保生产环境稳定性。
-- **安全警告**：在非加密模式下，API Key 以明文存在 `localStorage`。建议引导用户点击设置面板顶部的“锁定”图标，通过 Web Crypto API 进行本地加密。
-- **智能路径补全**：若用户输入的 Base URL 无法连接，SDK 会自动尝试追加 `/v1`（如 `https://api.deepseek.com` -> `https://api.deepseek.com/v1`）。
+---
 
-## 配置规范 (Storage)
+## 🖼 Vision Support (Multimodal)
 
-- 存储键名：`vibe_ai_v3_config`
-- 加密前缀：`ENC:`（仅在开启加密模式时）
+VibeAI provides a helper to convert `File` objects into LLM-compatible vision payloads.
+
+```javascript
+const fileInput = document.querySelector('input[type="file"]');
+const imagePart = await VibeAI.fileToVisionPayload(fileInput.files[0]);
+
+const instance = vibeAI.getInstance('chat-model-selector');
+await instance.chat({
+    messages: [{
+        role: 'user',
+        content: [
+            { type: 'text', text: 'What is in this image?' },
+            imagePart
+        ]
+    }]
+});
+```
+
+---
+
+## 📖 API Reference for LLMs
+
+### `vibeAI` Methods
+
+- `init({ setupBtnId: string })`: Initializes storage and binds the settings button.
+- `bindModelSelect(elementId: string)`: Automatically populates a `<select>` and persists its choice.
+- `getInstance(id: string): VibeInstance`: Returns a controlled instance for a specific selector.
+- `createBatch(instanceId: string, options: {concurrency, retry}): VibeBatch`: Creates a batch processor.
+- `static fileToVisionPayload(file: File): Promise<object>`: Converts File to OpenAI Vision format.
+
+### `VibeInstance` Methods
+
+- `chat(payload: object, options: {stream: boolean})`: Returns `Promise<JSON>` or `AsyncGenerator<string>`.
+- `ask(prompt: string)`: Convenience method for quick text prompts.
+- `abort()`: Aborts the current active request for this instance.
+
+### `VibeBatch` Methods
+
+- `add(promptOrPayload: string|object)`: Enqueues a task.
+- `run(onProgress: function)`: Executes tasks. Callback returns `(done, total, lastResult)`.
+
+---
+
+## 🛡 Security & Privacy
+
+- **Zero External Dependencies**: No tracking, no third-party scripts.
+- **Optional Encryption**: Uses **AES-GCM (Web Crypto API)** to encrypt API keys locally. Keys are never sent to any server except the AI provider's endpoint.
+- **Local Persistence**: All configurations are stored in `localStorage` under `vibe_ai_v3_config`.
+
+---
+
+## 🧩 Comprehensive Integration Example
+
+```javascript
+import { vibeAI } from 'https://unpkg.com/vibe-ai-c@4.0.0';
+
+async function main() {
+    // 1. Setup
+    await vibeAI.init({ setupBtnId: 'ai-config-btn' });
+    vibeAI.bindModelSelect('primary-selector');
+
+    const appInstance = vibeAI.getInstance('primary-selector');
+
+    // 2. High-level usage
+    try {
+        const result = await appInstance.ask("System check: Online.");
+        console.log("AI Status:", result);
+    } catch (err) {
+        console.error("Initialization failed:", err.message);
+        // Tips: Health Check in UI will show specific HTTP error codes
+    }
+
+    // 3. Automated Batching
+    document.getElementById('batch-process-btn').onclick = async () => {
+        const orchestrator = vibeAI.createBatch('primary-selector', { concurrency: 3 });
+
+        ['Task 1', 'Task 2', 'Task 3'].forEach(job => orchestrator.add(job));
+
+        await orchestrator.run((done, total) => {
+            document.getElementById('progress-bar').style.width = `${(done/total)*100}%`;
+        });
+    };
+}
+
+main();
+```
+
+*Focus on UX. Protect the Input. Master the Stream.*

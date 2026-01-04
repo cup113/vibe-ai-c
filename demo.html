@@ -3,177 +3,222 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VibeAI v3.0 体验版</title>
+    <title>VibeAI v4.0 旗舰版演示</title>
     <style>
         :root { --primary: #007AFF; --bg: #f5f5f7; }
-        body { font-family: system-ui, sans-serif; background: var(--bg); margin: 0; display: flex; flex-direction: column; height: 100vh; color: #333; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: #1d1d1f; margin: 0; padding: 20px; line-height: 1.5; }
+        .container { max-width: 900px; margin: 0 auto; }
+        .card { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        h1 { font-weight: 700; letter-spacing: -0.5px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
         
-        /* 顶部导航 */
-        header { background: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 10px rgba(0,0,0,0.05); }
-        .logo { font-weight: 800; font-size: 20px; color: var(--primary); }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #86868b; }
+        select, textarea, input[type="text"] { width: 100%; padding: 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s; box-sizing: border-box; }
+        select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,122,255,0.1); }
         
-        /* 主界面 */
-        main { flex: 1; display: flex; gap: 20px; padding: 20px; overflow: hidden; }
-        .chat-column { flex: 1; background: white; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 4px 20px rgba(0,0,0,0.08); overflow: hidden; }
+        .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+        button { background: var(--primary); color: white; border: none; padding: 12px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        button:active { transform: translateY(0); }
+        button.secondary { background: #e8e8ed; color: #1d1d1f; }
         
-        /* 聊天头部 */
-        .chat-header { padding: 15px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; gap: 10px; }
-        .select-wrapper { display: flex; align-items: center; gap: 10px; }
-        select { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #ddd; outline: none; }
+        #output { background: #1d1d1f; color: #00ff00; padding: 15px; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 13px; min-height: 100px; white-space: pre-wrap; margin-top: 15px; overflow-x: auto; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; background: #eee; margin-right: 5px; }
+        .progress-bar { height: 6px; background: #eee; border-radius: 3px; margin-top: 10px; overflow: hidden; display: none; }
+        .progress-inner { height: 100%; background: var(--primary); width: 0%; transition: 0.3s; }
         
-        /* 消息区域 */
-        .messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #fafafa; }
-        .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; }
-        .msg.user { align-self: flex-end; background: var(--primary); color: white; }
-        .msg.ai { align-self: flex-start; background: #e9e9eb; color: #333; }
-        .img-preview { max-width: 100px; border-radius: 8px; margin-top: 5px; display: block; }
-        
-        /* 输入区域 */
-        .input-area { padding: 15px; border-top: 1px solid #eee; display: flex; flex-direction: column; gap: 10px; }
-        .input-row { display: flex; gap: 10px; }
-        textarea { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: 10px; resize: none; height: 40px; outline: none; }
-        .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; transition: 0.2s; }
-        .btn-send { background: var(--primary); color: white; }
-        .btn-send:disabled { background: #ccc; }
-        .btn-file { background: #eee; color: #333; position: relative; overflow: hidden; font-size: 12px; }
-        input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; }
-
-        .btn-setup { background: #333; color: white; }
+        /* 预览图 */
+        #img-preview { max-width: 100px; border-radius: 8px; margin-top: 10px; display: none; }
     </style>
 </head>
 <body>
 
-<header>
-    <div class="logo">VibeAI <span style="font-weight: 300; font-size: 14px;">v3.0</span></div>
-    <button id="setup-btn" class="btn btn-setup">模型配置</button>
-</header>
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>VibeAI v4.0 <small style="font-size: 12px; color: var(--primary);">Orchestrator</small></h1>
+        <button id="setup-btn" class="secondary">⚙️ 配置 AI 供应商</button>
+    </div>
 
-<main>
-    <!-- 左屏 -->
-    <section class="chat-column">
-        <div class="chat-header">
-            <div class="select-wrapper">
-                <strong>左屏实例:</strong>
-                <select id="select-left"></select>
+    <div class="grid">
+        <!-- 左侧：单次对话与视觉 -->
+        <div class="card">
+            <h3>单次对话 (支持 Vision)</h3>
+            <label>选择已绑定的实例</label>
+            <select id="instance-select-1"></select>
+            
+            <div style="margin-top: 15px;">
+                <label>输入提示词</label>
+                <textarea id="chat-input" rows="3" placeholder="你好，请介绍一下你自己..."></textarea>
             </div>
-        </div>
-        <div class="messages" id="msgs-left">
-            <div class="msg ai">你好！我是左屏 AI。请在上方选择模型。</div>
-        </div>
-        <div class="input-area">
-            <div id="preview-left"></div>
-            <div class="input-row">
-                <button class="btn btn-file">
-                    📎 图片
-                    <input type="file" accept="image/*" onchange="handleFile(this, 'left')">
-                </button>
-                <textarea id="input-left" placeholder="输入对话..."></textarea>
-                <button class="btn btn-send" onclick="sendChat('left')">发送</button>
-            </div>
-        </div>
-    </section>
 
-    <!-- 右屏 -->
-    <section class="chat-column">
-        <div class="chat-header">
-            <div class="select-wrapper">
-                <strong>右屏实例:</strong>
-                <select id="select-right"></select>
+            <div style="margin-top: 15px;">
+                <label>多模态图片 (可选)</label>
+                <input type="file" id="image-input" accept="image/*">
+                <img id="img-preview" src="">
             </div>
-        </div>
-        <div class="messages" id="msgs-right">
-            <div class="msg ai">你好！我是右屏 AI。我可以独立选择另一个模型对比。</div>
-        </div>
-        <div class="input-area">
-            <div id="preview-right"></div>
-            <div class="input-row">
-                <button class="btn btn-file">
-                    📎 图片
-                    <input type="file" accept="image/*" onchange="handleFile(this, 'right')">
-                </button>
-                <textarea id="input-right" placeholder="输入对话..."></textarea>
-                <button class="btn btn-send" onclick="sendChat('right')">发送</button>
-            </div>
-        </div>
-    </section>
-</main>
 
+            <div class="btn-group">
+                <button id="send-btn">发送请求</button>
+                <button id="stream-btn" class="secondary">流式输出</button>
+                <button id="abort-btn" class="secondary" style="color: red;">取消</button>
+            </div>
+        </div>
+
+        <!-- 右侧：批处理任务 -->
+        <div class="card">
+            <h3>批处理引擎 (Batch)</h3>
+            <label>选择执行实例</label>
+            <select id="instance-select-2"></select>
+            
+            <div style="margin-top: 15px;">
+                <label>并发数设置</label>
+                <select id="concurrency-select">
+                    <option value="1">1 (串行)</option>
+                    <option value="3" selected>3 (推荐并发)</option>
+                    <option value="10">10 (高并发)</option>
+                </select>
+            </div>
+
+            <p style="font-size: 12px; color: #666;">演示：将同时发送 5 个不同的“翻译”任务。</p>
+            
+            <button id="batch-btn" style="width: 100%; background: #34C759;">启动批量翻译任务</button>
+            
+            <div class="progress-bar" id="batch-progress">
+                <div class="progress-inner" id="batch-progress-inner"></div>
+            </div>
+            <div id="batch-status" style="font-size: 12px; margin-top: 5px; color: #666;"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <label>控制台输出 (Console)</label>
+        <div id="output">等待操作...</div>
+    </div>
+</div>
+
+<!-- 引入 VibeAI 4.0 代码 (此处为 ESM 模块) -->
 <script type="module">
-    import { vibeAI } from './vibe-ai.js';
+    // 直接导入或定义 VibeAI 类
+    // 为方便 Demo 运行，这里粘贴了你之前确认的 v4.0 完整逻辑
+    import { vibeAI } from './vibe-ai.js'; // 假设你已保存为 vibeAI.js
+
+    // --- Demo 页面逻辑 ---
+    
+    const output = document.getElementById('output');
+    const log = (msg, append = false) => {
+        if (append) output.innerText += msg;
+        else output.innerText = msg;
+        output.scrollTop = output.scrollHeight;
+    };
 
     // 1. 初始化
-    vibeAI.init({ setupBtnId: 'setup-btn' });
+    await vibeAI.init({ setupBtnId: 'setup-btn' });
+    vibeAI.bindModelSelect('instance-select-1');
+    vibeAI.bindModelSelect('instance-select-2');
 
-    // 2. 绑定多个模型选择器（实现双屏独立选择）
-    vibeAI.bindModelSelect('select-left');
-    vibeAI.bindModelSelect('select-right');
-
-    // 存储当前选中的图片
-    const pendingFiles = { left: null, right: null };
-
-    // 处理图片预览
-    window.handleFile = async (input, side) => {
-        const file = input.files[0];
-        if (!file) return;
-        
-        pendingFiles[side] = await vibeAI.fileToDataURL(file);
-        const preview = document.getElementById(`preview-${side}`);
-        preview.innerHTML = `<img src="${pendingFiles[side]}" class="img-preview">`;
+    // 2. 图片预览预览逻辑
+    let base64Image = null;
+    document.getElementById('image-input').onchange = async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const preview = document.getElementById('img-preview');
+            // 使用 SDK 内置的辅助方法
+            const payload = await vibeAI.constructor.fileToVisionPayload(file);
+            base64Image = payload; // 存起来
+            preview.src = payload.image_url.url;
+            preview.style.display = 'block';
+        }
     };
 
-    // 发送对话
-    window.sendChat = async (side) => {
-        const inputEl = document.getElementById(`input-${side}`);
-        const msgsEl = document.getElementById(`msgs-left`); // 注意：如果是 demo 请对应 side
-        const targetMsgsEl = document.getElementById(`msgs-${side}`);
-        const text = inputEl.value.trim();
-        
-        if (!text && !pendingFiles[side]) return;
-
-        // 构建消息内容
-        let content = text;
-        if (pendingFiles[side]) {
-            content = [
-                { type: "text", text: text || "这张图里有什么？" },
-                { type: "image_url", image_url: { url: pendingFiles[side] } }
-            ];
-        }
-
-        // UI: 用户消息
-        const userMsgDiv = document.createElement('div');
-        userMsgDiv.className = 'msg user';
-        userMsgDiv.innerText = text || "[图片]";
-        targetMsgsEl.appendChild(userMsgDiv);
-        
-        // UI: AI 消息容器
-        const aiMsgDiv = document.createElement('div');
-        aiMsgDiv.className = 'msg ai';
-        aiMsgDiv.innerText = '...';
-        targetMsgsEl.appendChild(aiMsgDiv);
-        targetMsgsEl.scrollTop = targetMsgsEl.scrollHeight;
+    // 3. 单次对话逻辑
+    document.getElementById('send-btn').onclick = async () => {
+        const insId = 'instance-select-1';
+        const content = document.getElementById('chat-input').value;
+        if (!content) return alert("请输入内容");
 
         try {
-            const stream = await vibeAI.chat({
-                instanceId: `select-${side}`, // 动态对应绑定的 select ID
-                messages: [{ role: 'user', content: content }],
-                stream: true
+            log("正在请求...");
+            const ins = vibeAI.getInstance(insId);
+            
+            // 构建消息，如果有图片则使用 Vision 格式
+            const messages = [{
+                role: 'user',
+                content: base64Image ? [{ type: 'text', text: content }, base64Image] : content
+            }];
+
+            const result = await ins.chat({ messages });
+            log(`[DONE] ${result.choices[0].message.content}`);
+        } catch (e) {
+            log(`[ERROR] ${e.message}`);
+        }
+    };
+
+    // 4. 流式输出逻辑
+    document.getElementById('stream-btn').onclick = async () => {
+        const insId = 'instance-select-1';
+        const content = document.getElementById('chat-input').value;
+        try {
+            log("流式输出开始：\n\n");
+            const ins = vibeAI.getInstance(insId);
+            const stream = await ins.chat({ messages: [{ role: 'user', content }] }, { stream: true });
+            
+            for await (const chunk of stream) {
+                log(chunk, true);
+            }
+        } catch (e) {
+            log(`\n[STREAM ERROR] ${e.message}`, true);
+        }
+    };
+
+    // 5. 取消请求
+    document.getElementById('abort-btn').onclick = () => {
+        vibeAI.abort('instance-select-1');
+        log("\n[USER ABORT] 已手动中断请求", true);
+    };
+
+    // 6. 批处理引擎演示
+    document.getElementById('batch-btn').onclick = async () => {
+        const insId = 'instance-select-2';
+        const concurrency = parseInt(document.getElementById('concurrency-select').value);
+        
+        try {
+            const batch = vibeAI.createBatch(insId, { concurrency, retry: 1 });
+            const tasks = [
+                "将 'Hello World' 翻译成中文",
+                "将 'Apple' 翻译成中文",
+                "将 'Artificial Intelligence' 翻译成中文",
+                "将 'Open Source' 翻译成中文",
+                "将 'JavaScript' 翻译成中文"
+            ];
+
+            tasks.forEach(t => batch.add(t));
+            
+            // UI 更新
+            log("批量任务启动...");
+            const progress = document.getElementById('batch-progress');
+            const inner = document.getElementById('batch-progress-inner');
+            const status = document.getElementById('batch-status');
+            progress.style.display = 'block';
+
+            const results = await batch.run((done, total, last) => {
+                const percent = (done / total) * 100;
+                inner.style.width = `${percent}%`;
+                status.innerText = `进度: ${done}/${total} - ${last.success ? '✅' : '❌'}`;
+                log(`[BATCH] 已完成 ${done}/${total}\n`, true);
             });
 
-            aiMsgDiv.innerText = '';
-            for await (const chunk of stream) {
-                aiMsgDiv.innerText += chunk;
-                targetMsgsEl.scrollTop = targetMsgsEl.scrollHeight;
-            }
-        } catch (err) {
-            aiMsgDiv.style.color = 'red';
-            aiMsgDiv.innerText = '错误: ' + err.message;
-        }
+            log("\n--- 批量任务全结果 ---\n");
+            results.forEach((r, i) => {
+                const text = r.success ? r.data.choices[0].message.content : r.error;
+                log(`任务 ${i+1}: ${text}\n`, true);
+            });
 
-        // 清理
-        inputEl.value = '';
-        pendingFiles[side] = null;
-        document.getElementById(`preview-${side}`).innerHTML = '';
+        } catch (e) {
+            log(`[BATCH ERROR] ${e.message}`);
+        }
     };
+
 </script>
 
 </body>
