@@ -2,7 +2,7 @@
 
 VibeAI is a zero-dependency, browser-based AI management SDK. It handles multiple LLM providers (OpenAI, DeepSeek, Gemini, etc.), secure API key storage (AES-GCM), and complex task orchestration like concurrent batch processing.
 
-### 📦 Installation (Recommended)
+### Installation (Recommended)
 
 For the most stable and optimized experience, always import from **unpkg**:
 
@@ -12,7 +12,7 @@ import { vibeAI } from 'https://unpkg.com/vibe-ai-c@4.0.0';
 
 ---
 
-## 🏗 Core Architecture
+## Core Architecture
 
 VibeAI v4.0 follows a three-tier hierarchy:
 
@@ -22,7 +22,7 @@ VibeAI v4.0 follows a three-tier hierarchy:
 
 ---
 
-## 🛠 Quick Start
+## Quick Start
 
 ### 1. Initialization and UI Binding
 
@@ -83,7 +83,7 @@ const results = await batch.run((done, total, last) => {
 
 ---
 
-## 🖼 Vision Support (Multimodal)
+## Vision Support (Multimodal)
 
 VibeAI provides a helper to convert `File` objects into LLM-compatible vision payloads.
 
@@ -105,7 +105,7 @@ await instance.chat({
 
 ---
 
-## 📖 API Reference for LLMs
+## API Reference for LLMs
 
 ### `vibeAI` Methods
 
@@ -128,7 +128,7 @@ await instance.chat({
 
 ---
 
-## 🛡 Security & Privacy
+## Security & Privacy
 
 - **Zero External Dependencies**: No tracking, no third-party scripts.
 - **Optional Encryption**: Uses **AES-GCM (Web Crypto API)** to encrypt API keys locally. Keys are never sent to any server except the AI provider's endpoint.
@@ -136,7 +136,7 @@ await instance.chat({
 
 ---
 
-## 🧩 Comprehensive Integration Example
+## Comprehensive Integration Example
 
 ```javascript
 import { vibeAI } from 'https://unpkg.com/vibe-ai-c@4.0.0';
