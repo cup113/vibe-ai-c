@@ -80,8 +80,10 @@ class VibeUI {
         if (!this.#shell) this._renderShell();
         this.#shell.style.display = "flex";
         if (this.#s.config.isEncrypted && !this.#s.sessionKey) {
-            this.showUnlock(() => this.syncList());
-        } else { this.syncList(); }
+            this.unlockGate().then(ok => { if(ok) this.syncList(); });
+        } else {
+            this.syncList();
+        }
     }
 
     _renderShell() {
@@ -186,13 +188,74 @@ class VibeUI {
         });
     }
 
-    showUnlock(onDone) {
-        const overlay = document.createElement("div"); overlay.className = "__vaic-overlay";
-        overlay.innerHTML = `<div class="__vaic-overlay-inner"><div style="font-size:32px">🔐</div><input type="password" id="__vaic-unl-pwd" class="__vaic-input" style="width:100%; text-align:center; margin:15px 0" placeholder="Master Password" autofocus><button class="__vaic-btn __vaic-btn-primary" style="width:100%" id="__vaic-unl-go">解锁</button></div>`;
-        this.#shell.querySelector('.__vaic-card').appendChild(overlay);
-        const go = async () => { if (await this.#p.unlock(overlay.querySelector('#__vaic-unl-pwd').value)) { overlay.remove(); onDone(); } else alert("密码错误"); };
-        overlay.querySelector('#__vaic-unl-go').onclick = go;
-        overlay.querySelector('#__vaic-unl-pwd').onkeydown = (e) => e.key === 'Enter' && go();
+    /**
+     * Unified security gate. Handles both inline overlays and standalone modals.
+     * Implements the 3-strike recovery rule and reactive error UI.
+     * @param {HTMLElement|null} container - If provided, renders as an overlay inside. If null, renders as a global modal.
+     * @returns {Promise<boolean>}
+     */
+    async unlockGate(container = null) {
+        const isModal = !container;
+        if (isModal && document.getElementById("__vaic-gate")) return false;
+
+        return new Promise((resolve) => {
+            let attempts = 0;
+            const shell = document.createElement("div");
+            shell.id = "__vaic-gate";
+            shell.className = isModal ? "__vaic-modal" : "__vaic-overlay";
+            if (isModal) shell.style.display = "flex";
+
+            shell.innerHTML = `
+                <div class="${isModal ? '__vaic-card' : '__vaic-overlay-inner'}" style="${isModal ? 'width:320px; padding:25px; text-align:center;' : 'text-align:center; width:100%; max-width:280px;'}">
+                    <div style="font-size: 32px; margin-bottom: 10px;">🔐</div>
+                    <div id="__vaic-gate-msg" style="font-size: 12px; color: #64748b; margin-bottom: 20px;">Storage Locked</div>
+                    <input type="password" id="__vaic-gate-pwd" class="__vaic-input"
+                           style="width: 100%; text-align: center; margin-bottom: 15px;"
+                           placeholder="Password" autofocus>
+                    <button id="__vaic-gate-go" class="__vaic-btn __vaic-btn-primary" style="width: 100%;">Unlock</button>
+                    <button id="__vaic-gate-reset" class="__vaic-btn __vaic-btn-danger" style="width: 100%; margin-top: 8px; display: none;">Reset & Wipe Keys</button>
+                    ${isModal ? `<button id="__vaic-gate-cancel" class="__vaic-btn __vaic-btn-ghost" style="width: 100%; margin-top: 8px; background: transparent;">Cancel</button>` : ''}
+                </div>`;
+
+            (container || this.#shell.querySelector('.__vaic-card') || document.body).appendChild(shell);
+
+            const input = shell.querySelector("#__vaic-gate-pwd");
+            const msg = shell.querySelector("#__vaic-gate-msg");
+            const resetBtn = shell.querySelector("#__vaic-gate-reset");
+
+            const attempt = async () => {
+                if (await this.#p.unlock(input.value)) {
+                    shell.remove();
+                    resolve(true);
+                } else {
+                    attempts++;
+                    input.value = "";
+                    input.style.borderColor = "#ef4444";
+                    msg.innerText = "Invalid password.";
+                    msg.style.color = "#ef4444";
+                    if (attempts >= 3) {
+                        resetBtn.style.display = "block";
+                        msg.innerText = "Forgot password? Resetting wipes all encrypted keys.";
+                    }
+                }
+            };
+
+            shell.querySelector("#__vaic-gate-go").onclick = attempt;
+            input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); attempt(); } };
+
+            resetBtn.onclick = () => {
+                if (confirm("Permanently delete all stored API keys?")) {
+                    this.#p.resetEncryptedState();
+                    shell.remove();
+                    resolve(false);
+                }
+            };
+
+            if (isModal) {
+                shell.querySelector("#__vaic-gate-cancel").onclick = () => { shell.remove(); resolve(false); };
+            }
+            input.focus();
+        });
     }
 
     _injectStyle() {
@@ -264,19 +327,42 @@ class VibeAI {
     getInstance(id) { return new VibeInstance(this, id); }
 
     async* streamChat(insId, pay) {
+        let prep;
+        try {
+            prep = await this._prep(insId); // This will now correctly await demandUnlock()
+        } catch (e) {
+            // If user cancelled unlock, we yield a notice instead of throwing a generic error
+            yield { type: 'content', delta: `⚠️ ${e.message}` };
+            return;
+        }
+
         const { p, mId, key } = await this._prep(insId);
+        const modelObj = p.models.find(m => m.id === mId); // Status reference
+
         if (this.ctrls.has(insId)) this.ctrls.get(insId).abort();
-        const ctrl = new AbortController(); this.ctrls.set(insId, ctrl);
+        const ctrl = new AbortController();
+        this.ctrls.set(insId, ctrl);
 
         try {
             const r = await fetch(`${p.baseUrl}/chat/completions`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${key}`
+                },
                 body: JSON.stringify({ ...pay, model: mId, stream: true, stream_options: { include_usage: true } }),
                 signal: ctrl.signal
             });
 
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
+
+            // Lazy Success: Update status only on actual successful response
+            if (modelObj && modelObj.status !== 'pass') {
+                modelObj.status = 'pass';
+                this.store.save();
+                this.syncAllSelects(); // Sync the marks in the UI
+            }
+
             const reader = r.body.getReader();
             const decoder = new TextDecoder();
             let buffer = "";
@@ -306,7 +392,17 @@ class VibeAI {
                     } catch(e) {}
                 }
             }
-        } finally { this.ctrls.delete(insId); }
+        } catch (e) {
+            // Lazy Failure: Mark as failed if the real request crashes
+            if (modelObj && e.name !== 'AbortError') {
+                modelObj.status = 'fail';
+                this.store.save();
+                this.syncAllSelects();
+            }
+            throw e;
+        } finally {
+            this.ctrls.delete(insId);
+        }
     }
 
     async _prep(insId) {
@@ -314,7 +410,17 @@ class VibeAI {
         if (!target) throw new Error("Select a model first.");
         const [pId, mId] = target.split("|");
         const p = this.store.config.profiles.find(x => x.id === pId);
-        const key = await this.store.getDecryptedKey(pId).catch(() => { this.ui.open(); throw new Error("STORE_LOCKED"); });
+
+        let key;
+        try {
+            key = await this.store.getDecryptedKey(pId);
+        } catch (e) {
+            if (e.message === "STORE_LOCKED") {
+                const success = await this.ui.unlockGate(); // Standalone modal
+                if (!success) throw new Error("Unlock cancelled or storage reset.");
+                key = await this.store.getDecryptedKey(pId);
+            } else throw e;
+        }
         return { p, mId, key };
     }
 
@@ -326,6 +432,23 @@ class VibeAI {
             this.store.sessionKey = key; return true;
         } catch(e) { return false; }
     }
+
+    /**
+     * Resets the security state by wiping all encrypted API keys.
+     * This allows users who have forgotten their master password to
+     * re-configure their providers without clearing total app history.
+     */
+    resetEncryptedState() {
+        this.store.config.profiles.forEach(p => {
+            if (VibeSecurity.isEnc(p.apiKey)) p.apiKey = "";
+        });
+        this.store.config.isEncrypted = false;
+        this.store.sessionKey = null;
+        this.store.save();
+        this.ui.syncList();
+        this.syncAllSelects();
+    }
+
 
     async toggleEncryption() {
         if (!this.store.config.isEncrypted) {
@@ -357,32 +480,65 @@ class VibeAI {
         this.store.save(); this.ui.syncList();
     }
 
+    /**
+     * Fetches models from the provider's /models endpoint.
+     * Updates UI button state to show progress or specific error messages
+     * without using disruptive alerts.
+     * @param {string} pId - Profile ID
+     * @param {HTMLElement} btn - The trigger button for visual feedback
+     */
     async fetchAndSave(pId, btn) {
         const p = this.store.config.profiles.find(x => x.id === pId);
         const node = document.querySelector(`[data-id="${pId}"]`);
         const keyInp = node.querySelector('.__v-key').value;
         const urlInp = node.querySelector('.__v-url').value;
-        btn.innerText = "Syncing...";
+        const originalText = btn.innerText;
+
+        btn.innerText = "⌛ Syncing...";
+        btn.disabled = true;
+
         try {
             const key = keyInp || await this.store.getDecryptedKey(pId);
-            const r = await fetch(`${urlInp}/models`, { headers: { "Authorization": `Bearer ${key}` } });
-            if (!r.ok) throw new Error("Auth Failed");
+            const r = await fetch(`${urlInp}/models`, {
+                headers: { "Authorization": `Bearer ${key}` }
+            });
+
+            if (!r.ok) throw new Error(r.status === 401 ? "Auth Failed" : "Fetch Error");
+
             const d = await r.json();
             p.baseUrl = urlInp;
-            if (keyInp) p.apiKey = this.store.config.isEncrypted ? "ENC:" + await VibeSecurity.encrypt(keyInp, this.store.sessionKey) : keyInp;
 
-            const oldSelected = new Set(p.models.filter(m=>m.selected).map(m=>m.id));
+            if (keyInp) {
+                p.apiKey = this.store.config.isEncrypted
+                    ? "ENC:" + await VibeSecurity.encrypt(keyInp, this.store.sessionKey)
+                    : keyInp;
+                node.querySelector('.__v-key').value = ""; // Clear plain-text input
+            }
+
+            const oldSelected = new Set(p.models.filter(m => m.selected).map(m => m.id));
             const oldStatus = Object.fromEntries(p.models.map(m => [m.id, m.status]));
 
             p.models = d.data.map(m => ({
                 id: m.id,
                 selected: oldSelected.has(m.id),
                 status: oldStatus[m.id] || ''
-            })).sort((a,b)=>a.id.localeCompare(b.id));
+            })).sort((a, b) => a.id.localeCompare(b.id));
 
-            this.store.save(); this.ui.renderModels(pId);
-        } catch(e) { alert(e.message); }
-        finally { btn.innerText = "同步资产"; }
+            this.store.save();
+            this.ui.renderModels(pId);
+
+            btn.innerText = "✅ Success";
+            btn.style.background = "#34C759";
+        } catch (e) {
+            btn.innerText = `❌ ${e.message.slice(0, 12)}`;
+            btn.style.background = "#FF3B30";
+        } finally {
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.background = "";
+                btn.disabled = false;
+            }, 2000);
+        }
     }
 
     toggleModel(pId, mId) {
@@ -404,7 +560,12 @@ class VibeAI {
             const sel = p.models.filter(m => m.selected);
             if (sel.length) {
                 h += `<optgroup label="${p.name}">`;
-                sel.forEach(m => { h += `<option value="${p.id}|${m.id}" ${p.id+'|'+m.id===cur?'selected':''}>${m.id}</option>`; });
+                sel.forEach(m => {
+                    // Visual marks based on lazy-updated status
+                    const mark = m.status === 'pass' ? ' ✅' : (m.status === 'fail' ? ' ❌' : '');
+                    const val = `${p.id}|${m.id}`;
+                    h += `<option value="${val}" ${val === cur ? "selected" : ""}>${m.id}${mark}</option>`;
+                });
                 h += `</optgroup>`;
             }
         });
@@ -415,15 +576,35 @@ class VibeAI {
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'vibe-ai.json'; a.click();
     }
     importConfig() {
-        const inp = document.createElement('input'); inp.type = 'file';
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json';
+
         inp.onchange = (e) => {
             const r = new FileReader();
+            const header = document.querySelector('.__vaic-header strong');
+            const originalTitle = header.innerText;
+
             r.onload = (ev) => {
                 try {
-                    this.store.config = JSON.parse(ev.target.result);
+                    const data = JSON.parse(ev.target.result);
+                    // Basic Schema Validation
+                    if (!data.profiles || !Array.isArray(data.profiles)) throw new Error("Invalid Format");
+
+                    this.store.config = data;
                     this.ui.syncList();
-                    alert("Import successful");
-                } catch(err) { alert("Invalid JSON"); }
+
+                    header.innerText = "✅ Import OK";
+                    header.style.color = "#34C759";
+                } catch (err) {
+                    header.innerText = "❌ Load Failed";
+                    header.style.color = "#FF3B30";
+                } finally {
+                    setTimeout(() => {
+                        header.innerText = originalTitle;
+                        header.style.color = "";
+                    }, 3000);
+                }
             };
             r.readAsText(e.target.files[0]);
         };

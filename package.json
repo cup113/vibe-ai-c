@@ -1,6 +1,6 @@
 {
   "name": "vibe-ai-c",
-  "version": "4.0.0",
+  "version": "5.3.1",
   "description": "一个极简的、面向浏览器的多供应商 AI SDK 与 UI 管理工具。支持 OpenAI 兼容协议。",
   "main": "vibe-ai.js",
   "type": "module",
