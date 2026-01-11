@@ -82,8 +82,8 @@
                         contentNode.innerText += chunk.delta;
                     }
                     else if (chunk.type === 'usage') {
-                        const s = inst.getSessionUsage();
-                        usage.innerText = `Session: ${s.p + s.c} tokens`;
+                        // const s = inst.getSessionUsage();
+                        // usage.innerText = `Session: ${s.p + s.c} tokens`;
                     }
                     view.scrollTop = view.scrollHeight;
                 }

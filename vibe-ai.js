@@ -1,17 +1,29 @@
 /**
- * VibeAI v5.3 - The Surgical Audit Edition
- * 1. Model List View (Name | Usage | Status)
- * 2. Proper Status Lifecycle (Empty -> Pass/Fail)
- * 3. Import/Export Functionality
+ * VibeAI v5.4.0 - Industrial Stability Edition
+ * Features:
+ * 1. Unified Security Gate (Consolidated Unlock/Reset flow)
+ * 2. Extended Provider Presets (xAI, OpenRouter, SiliconFlow, etc.)
+ * 3. Zero-Alert UI (Contextual transient feedback)
+ * 4. Surgical DOM Management
  */
 
 const PRESETS = [
     { name: "DeepSeek", url: "https://api.deepseek.com/v1" },
     { name: "OpenAI", url: "https://api.openai.com/v1" },
     { name: "Groq", url: "https://api.groq.com/openai/v1" },
-    { name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai" }
+    { name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai" },
+    { name: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+    { name: "xAI", url: "https://api.x.ai/v1" },
+    { name: "Mistral", url: "https://api.mistral.ai/v1" },
+    { name: "SiliconFlow", url: "https://api.siliconflow.cn/v1" },
+    { name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
+    { name: "VolcEngine", url: "https://ark.cn-beijing.volces.com/api/v3" }
 ];
 
+/**
+ * Handles Web Crypto operations (PBKDF2/AES-GCM).
+ * Ensures API keys never exist in plaintext within localStorage.
+ */
 class VibeSecurity {
     static SALT = "vaic-v5-salt";
     static async deriveKey(password) {
@@ -35,6 +47,10 @@ class VibeSecurity {
     static isEnc(s) { return typeof s === 'string' && s.startsWith("ENC:"); }
 }
 
+/**
+ * Core state management for VibeAI.
+ * Persists configuration, usage telemetry, and model health.
+ */
 class VibeStore {
     #sKey = "vibe_ai_v5_config";
     #config = null;
@@ -49,8 +65,12 @@ class VibeStore {
     save() { localStorage.setItem(this.#sKey, JSON.stringify(this.#config)); }
     _load() {
         const raw = localStorage.getItem(this.#sKey);
-        return raw ? JSON.parse(raw) : { version: "5.3", isEncrypted: false, profiles: [], instanceStates: {}, usage: {} };
+        return raw ? JSON.parse(raw) : { version: "5.4", isEncrypted: false, profiles: [], instanceStates: {}, usage: {} };
     }
+
+    /**
+     * Updates token usage metrics for a specific profile and model.
+     */
     updateUsage(pId, mId, usage) {
         if (!usage) return;
         if (!this.#config.usage[pId]) this.#config.usage[pId] = { total: { p: 0, c: 0 }, models: {} };
@@ -63,6 +83,10 @@ class VibeStore {
         }
         this.save();
     }
+
+    /**
+     * Attempts to retrieve a key. Triggers "STORE_LOCKED" if sessionKey is missing.
+     */
     async getDecryptedKey(pId) {
         const p = this.#config.profiles.find(x => x.id === pId);
         if (!p || !p.apiKey) return "";
@@ -72,6 +96,10 @@ class VibeStore {
     }
 }
 
+/**
+ * Handles all UI rendering and interaction logic.
+ * Uses a surgical approach to DOM updates to maintain user focus and scroll state.
+ */
 class VibeUI {
     #p; #s; #shell = null;
     constructor(parent, store) { this.#p = parent; this.#s = store; this._injectStyle(); }
@@ -81,9 +109,7 @@ class VibeUI {
         this.#shell.style.display = "flex";
         if (this.#s.config.isEncrypted && !this.#s.sessionKey) {
             this.unlockGate().then(ok => { if(ok) this.syncList(); });
-        } else {
-            this.syncList();
-        }
+        } else { this.syncList(); }
     }
 
     _renderShell() {
@@ -116,13 +142,14 @@ class VibeUI {
         el.onclick = () => this.#p.toggleEncryption();
     }
 
+    /**
+     * Reconciles the profile list in the UI with the store config.
+     */
     syncList() {
         const container = document.getElementById("__vaic-list");
         if (!container) return;
         const profiles = this.#s.config.profiles;
-
         [...container.children].forEach(c => { if(c.id !== 'add-btn') { if(!profiles.find(p=>p.id===c.dataset.id)) c.remove(); }});
-
         profiles.forEach(p => {
             let el = container.querySelector(`[data-id="${p.id}"]`);
             if (!el) {
@@ -131,7 +158,6 @@ class VibeUI {
             }
             this.renderModels(p.id);
         });
-
         if (!document.getElementById('add-btn')) {
             const b = document.createElement('button'); b.id = 'add-btn'; b.className = '__vaic-btn __vaic-btn-ghost';
             b.style = "width:100%; border:2px dashed #ddd; margin-top:10px; padding:12px; font-weight:600";
@@ -148,12 +174,10 @@ class VibeUI {
             <div class="__vaic-presets">${PRESETS.map(pr => `<span class="__vaic-badge" data-url="${pr.url}">${pr.name}</span>`).join('')}</div>
             <div class="__vaic-row" style="margin-top:8px"><input type="password" class="__vaic-input __v-key" placeholder="API Key (留空使用已存)"><button class="__vaic-btn __vaic-btn-primary __v-sync">同步资产</button></div>
             <div class="__vaic-models-list" id="models-${p.id}"></div>`;
-
         div.querySelector('.__v-name').oninput = (e) => p.name = e.target.value;
         div.querySelector('.__v-url').oninput = (e) => p.baseUrl = e.target.value;
         div.querySelector('.__vaic-btn-danger').onclick = () => this.#p.removeProfile(p.id);
         div.querySelector('.__v-sync').onclick = (e) => this.#p.fetchAndSave(p.id, e.target);
-
         div.querySelectorAll('.__vaic-badge').forEach(b => {
             b.onclick = () => {
                 p.name = b.innerText; p.baseUrl = b.dataset.url;
@@ -164,25 +188,21 @@ class VibeUI {
         return div;
     }
 
+    /**
+     * Renders model list for a profile with usage stats and health icons.
+     */
     renderModels(pId) {
         const p = this.#s.config.profiles.find(x => x.id === pId);
         const list = document.getElementById(`models-${pId}`);
         if (!list || !p) return;
-
         const usageData = this.#s.config.usage[pId]?.models || {};
-
         list.innerHTML = p.models.map(m => {
             const u = usageData[m.id] ? ((usageData[m.id].p + usageData[m.id].c) / 1000).toFixed(1) + 'k' : '0k';
-            return `
-            <div class="__vaic-model-row ${m.selected?'active':''}" data-m="${m.id}">
-                <div class="__vaic-model-info">
-                    <span class="__vaic-model-name">${m.id}</span>
-                    <span class="__vaic-model-usage">${u}</span>
-                </div>
+            return `<div class="__vaic-model-row ${m.selected?'active':''}" data-m="${m.id}">
+                <div class="__vaic-model-info"><span class="__vaic-model-name">${m.id}</span><span class="__vaic-model-usage">${u}</span></div>
                 <div class="__vaic-model-status">${m.status==='pass'?'✅':(m.status==='fail'?'❌':'')}</div>
             </div>`;
         }).join("");
-
         list.querySelectorAll('.__vaic-model-row').forEach(row => {
             row.onclick = () => this.#p.toggleModel(pId, row.dataset.m);
         });
@@ -191,69 +211,40 @@ class VibeUI {
     /**
      * Unified security gate. Handles both inline overlays and standalone modals.
      * Implements the 3-strike recovery rule and reactive error UI.
-     * @param {HTMLElement|null} container - If provided, renders as an overlay inside. If null, renders as a global modal.
-     * @returns {Promise<boolean>}
      */
     async unlockGate(container = null) {
         const isModal = !container;
         if (isModal && document.getElementById("__vaic-gate")) return false;
-
         return new Promise((resolve) => {
             let attempts = 0;
             const shell = document.createElement("div");
             shell.id = "__vaic-gate";
             shell.className = isModal ? "__vaic-modal" : "__vaic-overlay";
             if (isModal) shell.style.display = "flex";
-
             shell.innerHTML = `
                 <div class="${isModal ? '__vaic-card' : '__vaic-overlay-inner'}" style="${isModal ? 'width:320px; padding:25px; text-align:center;' : 'text-align:center; width:100%; max-width:280px;'}">
                     <div style="font-size: 32px; margin-bottom: 10px;">🔐</div>
                     <div id="__vaic-gate-msg" style="font-size: 12px; color: #64748b; margin-bottom: 20px;">Storage Locked</div>
-                    <input type="password" id="__vaic-gate-pwd" class="__vaic-input"
-                           style="width: 100%; text-align: center; margin-bottom: 15px;"
-                           placeholder="Password" autofocus>
+                    <input type="password" id="__vaic-gate-pwd" class="__vaic-input" style="width: 100%; text-align: center; margin-bottom: 15px;" placeholder="Password" autofocus>
                     <button id="__vaic-gate-go" class="__vaic-btn __vaic-btn-primary" style="width: 100%;">Unlock</button>
                     <button id="__vaic-gate-reset" class="__vaic-btn __vaic-btn-danger" style="width: 100%; margin-top: 8px; display: none;">Reset & Wipe Keys</button>
                     ${isModal ? `<button id="__vaic-gate-cancel" class="__vaic-btn __vaic-btn-ghost" style="width: 100%; margin-top: 8px; background: transparent;">Cancel</button>` : ''}
                 </div>`;
-
-            (container || this.#shell.querySelector('.__vaic-card') || document.body).appendChild(shell);
-
+            (container || this.#shell?.querySelector('.__vaic-card') || document.body).appendChild(shell);
             const input = shell.querySelector("#__vaic-gate-pwd");
             const msg = shell.querySelector("#__vaic-gate-msg");
             const resetBtn = shell.querySelector("#__vaic-gate-reset");
-
             const attempt = async () => {
-                if (await this.#p.unlock(input.value)) {
-                    shell.remove();
-                    resolve(true);
-                } else {
-                    attempts++;
-                    input.value = "";
-                    input.style.borderColor = "#ef4444";
-                    msg.innerText = "Invalid password.";
-                    msg.style.color = "#ef4444";
-                    if (attempts >= 3) {
-                        resetBtn.style.display = "block";
-                        msg.innerText = "Forgot password? Resetting wipes all encrypted keys.";
-                    }
+                if (await this.#p.unlock(input.value)) { shell.remove(); resolve(true); } else {
+                    attempts++; input.value = ""; input.style.borderColor = "#ef4444";
+                    msg.innerText = "Invalid password."; msg.style.color = "#ef4444";
+                    if (attempts >= 3) { resetBtn.style.display = "block"; msg.innerText = "Forgot password? Resetting wipes all encrypted keys."; }
                 }
             };
-
             shell.querySelector("#__vaic-gate-go").onclick = attempt;
             input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); attempt(); } };
-
-            resetBtn.onclick = () => {
-                if (confirm("Permanently delete all stored API keys?")) {
-                    this.#p.resetEncryptedState();
-                    shell.remove();
-                    resolve(false);
-                }
-            };
-
-            if (isModal) {
-                shell.querySelector("#__vaic-gate-cancel").onclick = () => { shell.remove(); resolve(false); };
-            }
+            resetBtn.onclick = () => { if (confirm("Permanently delete all stored API keys?")) { this.#p.resetEncryptedState(); shell.remove(); resolve(false); } };
+            if (isModal) shell.querySelector("#__vaic-gate-cancel").onclick = () => { shell.remove(); resolve(false); };
             input.focus();
         });
     }
@@ -276,17 +267,12 @@ class VibeUI {
             .__vaic-presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
             .__vaic-badge { font-size: 10px; background: #fff; border: 1px solid #e2e8f0; padding: 3px 10px; border-radius: 8px; cursor: pointer; color: #64748b; }
             .__vaic-badge:hover { border-color: #007AFF; color: #007AFF; }
-
             .__vaic-models-list { margin-top: 12px; max-height: 200px; overflow-y: auto; border: 1px solid #f1f1f1; border-radius: 10px; background: #fafafa; }
             .__vaic-model-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #f1f1f1; cursor: pointer; transition: background 0.2s; }
-            .__vaic-model-row:last-child { border-bottom: none; }
-            .__vaic-model-row:hover { background: #f8fafc; }
             .__vaic-model-row.active { background: #e0f2fe; }
             .__vaic-model-info { display: flex; align-items: baseline; gap: 10px; }
             .__vaic-model-name { font-size: 12px; font-weight: 500; color: #1e293b; }
             .__vaic-model-usage { font-size: 10px; color: #94a3b8; font-family: monospace; }
-            .__vaic-model-status { font-size: 12px; width: 20px; text-align: center; }
-
             .__vaic-overlay { position: absolute; inset: 0; background: #fff; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 40px; }
             .__vaic-footer { padding: 16px 24px; border-top: 1px solid #f1f1f1; display: flex; justify-content: space-between; background: #fff; }
             .__vaic-lock-status { font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 8px; color: #64748b; }
@@ -296,20 +282,10 @@ class VibeUI {
     }
 }
 
-class VibeInstance {
-    #p; #id; #su = { p: 0, c: 0 };
-    constructor(p, id) { this.#p = p; this.#id = id; }
-    get id() { return this.#id; }
-    async* streamChat(pay) {
-        const gen = this.#p.streamChat(this.#id, pay);
-        for await (const chunk of gen) {
-            if (chunk.type === 'usage') { this.#su.p += (chunk.delta.prompt_tokens||0); this.#su.c += (chunk.delta.completion_tokens||0); }
-            yield chunk;
-        }
-    }
-    getSessionUsage() { return { ...this.#su }; }
-}
-
+/**
+ * Public SDK Entry Point.
+ * Orchestrates the relationship between the UI, Store, and Network layers.
+ */
 class VibeAI {
     constructor() {
         this.store = new VibeStore();
@@ -324,21 +300,30 @@ class VibeAI {
         window.vibeAI = this;
     }
 
-    getInstance(id) { return new VibeInstance(this, id); }
+    getInstance(id) {
+        return {
+            id,
+            streamChat: (pay) => this.streamChat(id, pay),
+            getUsage: () => this.store.config.usage
+        };
+    }
 
+    /**
+     * Orchestrates the Chat Completion lifecycle.
+     * Yields structured chunks (thought/content/usage).
+     * Now includes diagnostic hints on failure.
+     */
     async* streamChat(insId, pay) {
-        let prep;
+        let p, mId, key;
         try {
-            prep = await this._prep(insId); // This will now correctly await demandUnlock()
+            const prep = await this._prep(insId);
+            p = prep.p; mId = prep.mId; key = prep.key;
         } catch (e) {
-            // If user cancelled unlock, we yield a notice instead of throwing a generic error
             yield { type: 'content', delta: `⚠️ ${e.message}` };
             return;
         }
 
-        const { p, mId, key } = await this._prep(insId);
-        const modelObj = p.models.find(m => m.id === mId); // Status reference
-
+        const modelObj = p.models.find(m => m.id === mId);
         if (this.ctrls.has(insId)) this.ctrls.get(insId).abort();
         const ctrl = new AbortController();
         this.ctrls.set(insId, ctrl);
@@ -346,21 +331,20 @@ class VibeAI {
         try {
             const r = await fetch(`${p.baseUrl}/chat/completions`, {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${key}`
-                },
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
                 body: JSON.stringify({ ...pay, model: mId, stream: true, stream_options: { include_usage: true } }),
                 signal: ctrl.signal
             });
 
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            if (!r.ok) {
+                const diag = this._getDiagnostic(p.baseUrl, key);
+                throw new Error(`HTTP ${r.status}${diag}`);
+            }
 
-            // Lazy Success: Update status only on actual successful response
             if (modelObj && modelObj.status !== 'pass') {
                 modelObj.status = 'pass';
                 this.store.save();
-                this.syncAllSelects(); // Sync the marks in the UI
+                this.syncAllSelects();
             }
 
             const reader = r.body.getReader();
@@ -371,7 +355,8 @@ class VibeAI {
                 const { done, value } = await reader.read();
                 if (done) break;
                 buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split("\n"); buffer = lines.pop();
+                const lines = buffer.split("\n");
+                buffer = lines.pop();
 
                 for (const line of lines) {
                     const s = line.trim();
@@ -393,30 +378,29 @@ class VibeAI {
                 }
             }
         } catch (e) {
-            // Lazy Failure: Mark as failed if the real request crashes
             if (modelObj && e.name !== 'AbortError') {
                 modelObj.status = 'fail';
                 this.store.save();
                 this.syncAllSelects();
             }
-            throw e;
+            // Enhance the error message with diagnostics if it hasn't been added yet
+            const msg = e.message.includes('[Hint:') ? e.message : `${e.message}${this._getDiagnostic(p.baseUrl, key)}`;
+            throw new Error(msg);
         } finally {
             this.ctrls.delete(insId);
         }
     }
+
 
     async _prep(insId) {
         const target = this.store.config.instanceStates[insId];
         if (!target) throw new Error("Select a model first.");
         const [pId, mId] = target.split("|");
         const p = this.store.config.profiles.find(x => x.id === pId);
-
         let key;
-        try {
-            key = await this.store.getDecryptedKey(pId);
-        } catch (e) {
+        try { key = await this.store.getDecryptedKey(pId); } catch (e) {
             if (e.message === "STORE_LOCKED") {
-                const success = await this.ui.unlockGate(); // Standalone modal
+                const success = await this.ui.unlockGate();
                 if (!success) throw new Error("Unlock cancelled or storage reset.");
                 key = await this.store.getDecryptedKey(pId);
             } else throw e;
@@ -439,16 +423,28 @@ class VibeAI {
      * re-configure their providers without clearing total app history.
      */
     resetEncryptedState() {
-        this.store.config.profiles.forEach(p => {
-            if (VibeSecurity.isEnc(p.apiKey)) p.apiKey = "";
-        });
-        this.store.config.isEncrypted = false;
-        this.store.sessionKey = null;
-        this.store.save();
-        this.ui.syncList();
-        this.syncAllSelects();
+        this.store.config.profiles.forEach(p => { if (VibeSecurity.isEnc(p.apiKey)) p.apiKey = ""; });
+        this.store.config.isEncrypted = false; this.store.sessionKey = null;
+        this.store.save(); this.ui.syncList(); this.syncAllSelects();
     }
 
+    /**
+     * Generates surgical hints for common configuration errors.
+     * Checks for missing /v1 suffixes and non-standard API key prefixes.
+     * @param {string} url - The Base URL used
+     * @param {string} key - The API Key used
+     * @returns {string} A diagnostic hint or empty string
+     */
+    _getDiagnostic(url, key) {
+        const hints = [];
+        if (!url.endsWith('/v1') && !url.endsWith('/v1beta') && !url.includes('openai/v1')) {
+            hints.push("Missing /v1?");
+        }
+        if (key && !key.startsWith('sk-')) {
+            hints.push("Key missing sk-?");
+        }
+        return hints.length ? ` [Hint: ${hints.join(' ')}]` : "";
+    }
 
     async toggleEncryption() {
         if (!this.store.config.isEncrypted) {
@@ -482,10 +478,7 @@ class VibeAI {
 
     /**
      * Fetches models from the provider's /models endpoint.
-     * Updates UI button state to show progress or specific error messages
-     * without using disruptive alerts.
-     * @param {string} pId - Profile ID
-     * @param {HTMLElement} btn - The trigger button for visual feedback
+     * Displays transient status and diagnostics on the button.
      */
     async fetchAndSave(pId, btn) {
         const p = this.store.config.profiles.find(x => x.id === pId);
@@ -503,16 +496,17 @@ class VibeAI {
                 headers: { "Authorization": `Bearer ${key}` }
             });
 
-            if (!r.ok) throw new Error(r.status === 401 ? "Auth Failed" : "Fetch Error");
+            if (!r.ok) {
+                const diag = this._getDiagnostic(urlInp, key);
+                throw new Error(`${r.status}${diag}`);
+            }
 
             const d = await r.json();
             p.baseUrl = urlInp;
 
             if (keyInp) {
-                p.apiKey = this.store.config.isEncrypted
-                    ? "ENC:" + await VibeSecurity.encrypt(keyInp, this.store.sessionKey)
-                    : keyInp;
-                node.querySelector('.__v-key').value = ""; // Clear plain-text input
+                p.apiKey = this.store.config.isEncrypted ? "ENC:" + await VibeSecurity.encrypt(keyInp, this.store.sessionKey) : keyInp;
+                node.querySelector('.__v-key').value = "";
             }
 
             const oldSelected = new Set(p.models.filter(m => m.selected).map(m => m.id));
@@ -530,16 +524,17 @@ class VibeAI {
             btn.innerText = "✅ Success";
             btn.style.background = "#34C759";
         } catch (e) {
-            btn.innerText = `❌ ${e.message.slice(0, 12)}`;
+            btn.innerText = `❌ ${e.message.slice(0, 25)}`;
             btn.style.background = "#FF3B30";
         } finally {
             setTimeout(() => {
                 btn.innerText = originalText;
                 btn.style.background = "";
                 btn.disabled = false;
-            }, 2000);
+            }, 3000);
         }
     }
+
 
     toggleModel(pId, mId) {
         const p = this.store.config.profiles.find(x => x.id === pId);
@@ -561,10 +556,8 @@ class VibeAI {
             if (sel.length) {
                 h += `<optgroup label="${p.name}">`;
                 sel.forEach(m => {
-                    // Visual marks based on lazy-updated status
                     const mark = m.status === 'pass' ? ' ✅' : (m.status === 'fail' ? ' ❌' : '');
-                    const val = `${p.id}|${m.id}`;
-                    h += `<option value="${val}" ${val === cur ? "selected" : ""}>${m.id}${mark}</option>`;
+                    const val = `${p.id}|${m.id}`; h += `<option value="${val}" ${val === cur ? "selected" : ""}>${m.id}${mark}</option>`;
                 });
                 h += `</optgroup>`;
             }
@@ -576,34 +569,15 @@ class VibeAI {
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'vibe-ai.json'; a.click();
     }
     importConfig() {
-        const inp = document.createElement('input');
-        inp.type = 'file';
-        inp.accept = '.json';
-
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json';
         inp.onchange = (e) => {
-            const r = new FileReader();
-            const header = document.querySelector('.__vaic-header strong');
-            const originalTitle = header.innerText;
-
+            const r = new FileReader(); const header = document.querySelector('.__vaic-header strong'); const originalTitle = header.innerText;
             r.onload = (ev) => {
                 try {
-                    const data = JSON.parse(ev.target.result);
-                    // Basic Schema Validation
-                    if (!data.profiles || !Array.isArray(data.profiles)) throw new Error("Invalid Format");
-
-                    this.store.config = data;
-                    this.ui.syncList();
-
-                    header.innerText = "✅ Import OK";
-                    header.style.color = "#34C759";
-                } catch (err) {
-                    header.innerText = "❌ Load Failed";
-                    header.style.color = "#FF3B30";
-                } finally {
-                    setTimeout(() => {
-                        header.innerText = originalTitle;
-                        header.style.color = "";
-                    }, 3000);
+                    const data = JSON.parse(ev.target.result); if (!data.profiles || !Array.isArray(data.profiles)) throw new Error("Invalid Format");
+                    this.store.config = data; this.ui.syncList(); header.innerText = "✅ Import OK"; header.style.color = "#34C759";
+                } catch (err) { header.innerText = "❌ Load Failed"; header.style.color = "#FF3B30"; } finally {
+                    setTimeout(() => { header.innerText = originalTitle; header.style.color = ""; }, 3000);
                 }
             };
             r.readAsText(e.target.files[0]);
