@@ -1,11 +1,25 @@
 {
   "name": "vibe-ai-c",
-  "version": "5.4.0",
+  "version": "6.0.0",
   "description": "一个极简的、面向浏览器的多供应商 AI SDK 与 UI 管理工具。支持 OpenAI 兼容协议。",
-  "main": "vibe-ai.js",
+  "main": "dist/vibe-ai.iife.min.js",
+  "module": "dist/vibe-ai.es.js",
+  "types": "dist/types/main.d.ts",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/main.d.ts",
+      "import": "./dist/vibe-ai.es.js",
+      "require": "./dist/vibe-ai.iife.min.js"
+    },
+    "./dist/*": "./dist/*",
+    "./types": "./dist/types/main.d.ts"
+  },
   "scripts": {
-    "dev": "npx servor . demo.html 8080",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "prepublishOnly": "pnpm run build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -19,15 +33,21 @@
     "vibe-coding",
     "coding",
     "lite",
-    "provider"
+    "provider",
+    "free"
   ],
   "author": "Jason Li",
   "license": "MIT",
-  "dependencies": {},
-  "devDependencies": {},
   "files": [
-    "demo.html",
-    "vibe-ai.js",
+    "dist/",
+    "index.html",
     "README.md"
-  ]
+  ],
+  "devDependencies": {
+    "@types/node": "^25.0.9",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vite-plugin-dts": "^4.5.4"
+  },
+  "packageManager": "pnpm@10.28.1"
 }
