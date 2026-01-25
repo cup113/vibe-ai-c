@@ -1,2 +1,0 @@
-- [ ] Plugin
-- [ ] Tool use

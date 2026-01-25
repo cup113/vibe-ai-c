@@ -1,53 +1,51 @@
 {
-  "name": "vibe-ai-c",
+  "name": "vibeai",
   "version": "6.0.0",
-  "description": "一个极简的、面向浏览器的多供应商 AI SDK 与 UI 管理工具。支持 OpenAI 兼容协议。",
-  "main": "dist/vibe-ai.iife.min.js",
-  "module": "dist/vibe-ai.es.js",
-  "types": "dist/types/main.d.ts",
+  "private": true,
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./dist/types/main.d.ts",
-      "import": "./dist/vibe-ai.es.js",
-      "require": "./dist/vibe-ai.iife.min.js"
-    },
-    "./dist/*": "./dist/*",
-    "./types": "./dist/types/main.d.ts"
-  },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
-    "prepublishOnly": "pnpm run build",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test:unit": "vitest",
+    "build-only": "vite build",
+    "type-check": "vue-tsc --build",
+    "lint": "eslint . --fix --cache",
+    "format": "prettier --write --experimental-cli src/"
   },
-  "keywords": [
-    "ai",
-    "openai",
-    "deepseek",
-    "llm",
-    "sdk",
-    "ui-component",
-    "browser-only",
-    "vibe-coding",
-    "coding",
-    "lite",
-    "provider",
-    "free"
-  ],
-  "author": "Jason Li",
-  "license": "MIT",
-  "files": [
-    "dist/",
-    "index.html",
-    "README.md"
-  ],
+  "dependencies": {
+    "@vueuse/integrations": "^14.1.0",
+    "idb-keyval": "6",
+    "pinia": "^3.0.4",
+    "tailwindcss": "^4.1.18",
+    "vue": "^3.5.26"
+  },
   "devDependencies": {
-    "@types/node": "^25.0.9",
-    "typescript": "^5.9.3",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tsconfig/node24": "^24.0.4",
+    "@types/jsdom": "^27.0.0",
+    "@types/node": "^24.10.9",
+    "@vitejs/plugin-vue": "^6.0.3",
+    "@vitest/eslint-plugin": "^1.6.6",
+    "@vue/eslint-config-typescript": "^14.6.0",
+    "@vue/test-utils": "^2.4.6",
+    "@vue/tsconfig": "^0.8.1",
+    "eslint": "^9.39.2",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "~10.7.0",
+    "jiti": "^2.6.1",
+    "jsdom": "^27.4.0",
+    "npm-run-all2": "^8.0.4",
+    "prettier": "3.8.1",
+    "typescript": "~5.9.3",
     "vite": "^7.3.1",
-    "vite-plugin-dts": "^4.5.4"
+    "vite-plugin-css-injected-by-js": "^3.5.2",
+    "vite-plugin-dts": "^4.5.4",
+    "vite-plugin-vue-devtools": "^8.0.5",
+    "vitest": "^4.0.17",
+    "vue-tsc": "^3.2.2"
   },
-  "packageManager": "pnpm@10.28.1"
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
 }
